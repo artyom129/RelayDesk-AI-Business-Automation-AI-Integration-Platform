@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{% block title %}RelayDesk AI{% endblock %}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v=2">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h5l5-6"/><path d="M12 12l5 6"/></svg>
+      RelayDesk
+    </a>
+    <nav>
+      <a href="/">Relay</a>
+      <a href="/api/runs">Runs API</a>
+      <a href="/docs">API docs</a>
+    </nav>
+  </div>
+</header>
+<main class="shell">{% block content %}{% endblock %}</main>
+<footer class="foot">Demo connectors run locally and never call a real provider. Swap one class per service to go live.</footer>
+</body>
+</html>

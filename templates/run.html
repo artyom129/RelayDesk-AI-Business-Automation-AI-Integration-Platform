@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }} · RelayDesk AI{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <a class="crumb" href="/">← Relay line</a>
+    <h1>Run #{{ run.id }} <span class="chip {{ run.status }}">{{ run.status }}</span></h1>
+    <p>{{ input.get('name') or 'No name' }} · <span class="mono">{{ input.get('email') or 'no email' }}</span> · {{ run.trigger }}{% if run.resumed_from %}, continues <a href="/runs/{{ run.resumed_from }}">run #{{ run.resumed_from }}</a>{% endif %} · {{ run.started_at.strftime('%d %b %H:%M:%S') }}</p>
+  </div>
+</header>
+
+<div class="cols">
+  <section class="panel">
+    {% if letter and not letter.replayed %}
+    <div class="notice">
+      <span>Stopped at <strong>{{ letter.step_key | replace('_', ' ') }}</strong>: {{ letter.reason }}</span>
+      <form method="post" action="/dead-letters/{{ letter.id }}/replay"><button class="btn primary small">Replay from this step</button></form>
+    </div>
+    {% elif letter and letter.replayed %}
+    <div class="notice ok"><span>The failed step was replayed as <a href="/runs/{{ letter.replay_run_id }}">run #{{ letter.replay_run_id }}</a>.</span></div>
+    {% endif %}
+    <ol class="steps">
+      {% for item in trace %}
+      {% set s = item.result %}
+      {% set state = 'skipped' if not s else ('failed' if s.status == 'failed' else ('retried' if s.attempts > 1 else 'success')) %}
+      <li class="{{ state }}">
+        <span class="node">{{ loop.index }}</span>
+        <div>
+          <strong>{{ item.label }}</strong> <span class="mono muted" style="font-size:12px">{{ item.step.connector }}.{{ item.step.action }}</span>
+          <p>{% if s %}{{ s.detail }}{% elif loop.index0 < start_at %}done in run #{{ run.resumed_from }}{% else %}not reached{% endif %}</p>
+        </div>
+        <div class="meta">
+          {% if s %}
+          <span class="attempts" title="{{ s.attempts }} attempt{{ '' if s.attempts == 1 else 's' }}">
+            {% for n in range(3) %}<i class="{% if n < s.attempts - 1 %}used{% elif n == s.attempts - 1 %}{{ 'won' if s.status == 'success' else 'lost' }}{% endif %}"></i>{% endfor %}
+          </span>
+          <span class="mono">{{ s.duration_ms }} ms</span>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <aside class="side">
+    {% if replays %}
+    <section class="panel">
+      <div class="panel-head"><h2>Replays</h2></div>
+      <ul class="contacts">
+        {% for r in replays %}<li><a href="/runs/{{ r.id }}">run #{{ r.id }}</a><span class="chip {{ r.status }}">{{ r.status }}</span></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    <section class="panel">
+      <div class="panel-head"><h2>What came in</h2></div>
+      <pre class="payload">{{ input_text }}</pre>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>What went out</h2><span>{{ 'after the last step' if run.status == 'success' else 'up to the failure' }}</span></div>
+      <pre class="payload">{{ output_text }}</pre>
+    </section>
+  </aside>
+</div>
+{% endblock %}

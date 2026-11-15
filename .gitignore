@@ -3,4 +3,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 .env
+.env.local
 data/*.db
+data/*.db-*
+.playwright-mcp/

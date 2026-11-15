@@ -1,107 +1,123 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RelayDesk AI</title>
-<style>
-:root{--bg:#060a12;--panel:#0c1320;--panel2:#111a2a;--line:#22304a;--text:#f1f6ff;--muted:#8ea2bd;--cyan:#55d6ff;--violet:#8b78ff;--green:#39e39b;--red:#ff6684;--amber:#ffc15c}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#14284b 0,#060a12 35%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui}
-.wrap{max-width:1450px;margin:auto;padding:30px}.top{display:flex;justify-content:space-between;gap:20px;align-items:center}.brand{font-size:31px;font-weight:900}.brand span{color:var(--cyan)}.sub{color:var(--muted);margin-top:5px}.online{padding:9px 13px;border-radius:999px;border:1px solid #1d644c;background:#0e2a22;color:var(--green);font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:13px;margin-top:22px}.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:17px;padding:17px;box-shadow:0 12px 30px #0004}.lab{font-size:12px;color:var(--muted)}.val{font-size:28px;font-weight:900;margin-top:6px}
-.two{display:grid;grid-template-columns:1.25fr .75fr;gap:14px;margin-top:14px}.section-title{font-size:17px;font-weight:800;margin-bottom:13px}
-.pipeline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.node{padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:#09111d;font-size:12px}.arrow{color:var(--cyan);font-weight:900}
-table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--muted);padding:9px;border-bottom:1px solid var(--line)}td{padding:10px 9px;border-bottom:1px solid #182338}.status{padding:4px 8px;border-radius:999px;font-weight:800}.success{background:#10352b;color:#65edb2}.failed{background:#401b27;color:#ff90a5}.running{background:#15324a;color:#78caff}
-.event{padding:10px 0;border-bottom:1px solid #182338}.event b{font-size:12px}.event div{font-size:11px;color:var(--muted);margin-top:3px}.pill{padding:4px 7px;border-radius:999px;background:#17253b;color:#a9c5e7}
-button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;color:white;font-weight:800;background:linear-gradient(90deg,#477cff,#8b78ff)}
-.hero{display:flex;justify-content:space-between;align-items:center;gap:14px}.hero p{margin:5px 0 0;color:var(--muted);max-width:850px;line-height:1.55}
-@media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.wrap{padding:18px}}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="top">
-    <div>
-      <div class="brand">RelayDesk <span>AI</span></div>
-      <div class="sub">Business Automation · CRM Sync · AI Qualification · Email · Sheets · Chatbot</div>
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>{{ workflow.name }} <span class="chip {{ 'on' if workflow.enabled else 'off' }}">{{ 'running' if workflow.enabled else 'paused' }}</span></h1>
+    <p>Each lead from the webhook goes down this line. A step that fails three times waits in the dead-letter queue until you replay it.</p>
+  </div>
+  <div class="inline">
+    <form method="post" action="/workflows/{{ workflow.id }}/toggle"><button class="btn">{{ 'Pause' if workflow.enabled else 'Resume' }}</button></form>
+    <form method="post" action="/demo/run" class="inline">
+      <select name="sample" aria-label="Demo lead">
+        {% for sample in samples %}<option value="{{ loop.index0 }}">{{ sample.name }}, {{ sample.company }}</option>{% endfor %}
+      </select>
+      <button class="btn primary" {% if not workflow.enabled %}disabled{% endif %}>Send a test lead</button>
+    </form>
+  </div>
+</header>
+
+<dl class="panel figures">
+  <div><dt>Delivered end to end</dt><dd>{{ totals.success_rate }}%<small>{{ totals.success }} of {{ totals.runs }} runs</small></dd></div>
+  <div class="{{ 'warn' if totals.failed else '' }}"><dt>Failed runs</dt><dd>{{ totals.failed }}</dd></div>
+  <div class="{{ 'warn' if totals.dead_letters else '' }}"><dt>Waiting to replay</dt><dd>{{ totals.dead_letters }}</dd></div>
+  <div><dt>Replayed</dt><dd>{{ totals.replayed }}</dd></div>
+  <div><dt>Contacts in CRM</dt><dd>{{ contacts_total }}</dd></div>
+</dl>
+
+<section class="panel relay">
+  <div class="panel-head"><h2>The relay line</h2><span>last 50 runs per step · switch a provider off to watch retries and the dead-letter queue</span></div>
+  <div class="rack">
+    <div class="unit source">
+      <header><i class="lamp"></i><strong>Webhook</strong></header>
+      <code>POST /webhooks/lead</code>
+      <div class="counts"><span><b>{{ totals.runs }}</b><small>in</small></span></div>
     </div>
-    <div class="online">● orchestration online</div>
-  </div>
-
-  <div class="grid">
-    <div class="card"><div class="lab">Workflow runs</div><div class="val">{{stats.runs}}</div></div>
-    <div class="card"><div class="lab">Successful</div><div class="val">{{stats.success}}</div></div>
-    <div class="card"><div class="lab">Failed</div><div class="val">{{stats.failed}}</div></div>
-    <div class="card"><div class="lab">CRM contacts</div><div class="val">{{stats.contacts}}</div></div>
-    <div class="card"><div class="lab">Workflows</div><div class="val">{{stats.workflows}}</div></div>
-    <div class="card"><div class="lab">Dead letters</div><div class="val">{{stats.dlq}}</div></div>
-  </div>
-
-  <div class="card" style="margin-top:14px">
-    <div class="hero">
-      <div>
-        <div class="section-title">AI Lead Intake & CRM Sync</div>
-        <p>One event enters through a webhook, gets normalized and AI-qualified, then synchronizes to CRM and spreadsheet destinations before sending customer and admin notifications.</p>
+    {% for unit in line %}
+    {% set down = unit.connector in outages %}
+    <div class="unit {{ 'down' if down else ('idle' if not unit.passed and not unit.failed else '') }}">
+      <header><i class="lamp"></i><strong>{{ unit.label }}</strong></header>
+      <code>{{ unit.connector }}</code>
+      <div class="counts">
+        <span class="ok"><b>{{ unit.passed }}</b><small>passed</small></span>
+        <span class="{{ 'bad' if unit.failed else '' }}"><b>{{ unit.failed }}</b><small>failed</small></span>
+        <span class="{{ 'retry' if unit.retried else '' }}"><b>{{ unit.retried }}</b><small>retried</small></span>
       </div>
-      <form method="post" action="/demo/run"><button>Run live demo</button></form>
+      <span class="speed">{{ unit.avg_ms if unit.avg_ms else '&lt;1' | safe }} ms avg</span>
+      {% if unit.connector in connectors %}
+      <form method="post" action="/connectors/{{ unit.connector }}/outage">
+        <button class="btn switch">{{ 'Bring it back' if down else 'Take it down' }}</button>
+      </form>
+      {% endif %}
     </div>
-    <div class="pipeline" style="margin-top:17px">
-      <div class="node">Webhook / Form</div><div class="arrow">→</div>
-      <div class="node">Normalize</div><div class="arrow">→</div>
-      <div class="node">AI Qualify</div><div class="arrow">→</div>
-      <div class="node">CRM Upsert</div><div class="arrow">→</div>
-      <div class="node">Sheets Log</div><div class="arrow">→</div>
-      <div class="node">Email</div><div class="arrow">→</div>
-      <div class="node">Chatbot Alert</div>
-    </div>
+    {% endfor %}
   </div>
+</section>
 
-  <div class="two">
-    <div class="card">
-      <div class="section-title">Recent workflow runs</div>
+<div class="cols">
+  <section class="panel">
+    <div class="panel-head"><h2>Runs</h2><span>one square per step</span></div>
+    <div class="table-wrap">
       <table>
-        <tr><th>ID</th><th>Workflow</th><th>Status</th><th>Started</th><th>Error</th></tr>
-        {% for r in runs %}
+        <thead><tr><th>Run</th><th>Lead</th><th>Trace</th><th>Result</th><th>Started</th></tr></thead>
+        <tbody>
+        {% for run in runs %}
+        {% set steps = traces.get(run.id, {}) %}
+        {% set lead = inputs[run.id] %}
         <tr>
-          <td>#{{r.id}}</td><td>{{r.workflow_id}}</td>
-          <td><span class="status {{r.status}}">{{r.status}}</span></td>
-          <td>{{r.started_at.strftime('%H:%M:%S')}}</td>
-          <td>{{r.error[:55]}}</td>
+          <td><a href="/runs/{{ run.id }}" class="mono">#{{ run.id }}</a><small>{{ run.trigger }}{% if run.resumed_from %} of #{{ run.resumed_from }}{% endif %}</small></td>
+          <td>{{ lead.get('name') or 'no name' }}<small>{{ lead.get('email') or 'no email' }}</small></td>
+          <td><span class="trace" aria-label="Step results">
+            {% for unit in line %}
+            {% set s = steps.get(unit.position) %}
+            <i class="{% if s %}{{ 'failed' if s.status == 'failed' else ('retried' if s.attempts > 1 else 'success') }}{% endif %}" title="{{ unit.label }}{% if s %}: {{ s.detail }}{% else %}: not run{% endif %}"></i>
+            {% endfor %}
+          </span></td>
+          <td>{% if run.status == 'failed' and failed_at.get(run.id) %}<span class="chip failed">{{ labels.get(failed_at[run.id].connector, failed_at[run.id].step_key) }}</span>{% else %}<span class="chip {{ run.status }}">{{ run.status }}</span>{% endif %}</td>
+          <td class="when">{{ run.started_at.strftime('%H:%M:%S') }}</td>
         </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">No runs yet. Send a test lead.</td></tr>
         {% endfor %}
+        </tbody>
       </table>
     </div>
-    <div class="card">
-      <div class="section-title">Audit stream</div>
-      {% for e in events %}
-      <div class="event"><b>{{e.event_type}}</b><div>{{e.detail}}</div></div>
-      {% endfor %}
-    </div>
-  </div>
+  </section>
 
-  <div class="two">
-    <div class="card">
-      <div class="section-title">CRM contacts created by automation</div>
-      <table>
-        <tr><th>Name</th><th>Company</th><th>Score</th><th>Stage</th><th>Source</th></tr>
-        {% for c in contacts %}
-        <tr><td>{{c.name}}</td><td>{{c.company}}</td><td><span class="pill">{{c.score}}/100</span></td><td>{{c.stage}}</td><td>{{c.source}}</td></tr>
+  <aside class="side">
+    <section class="panel">
+      <div class="panel-head"><h2>Dead-letter queue</h2><span>{{ dead_letters | length }} waiting</span></div>
+      {% if dead_letters %}
+      <ul class="letters">
+        {% for letter in dead_letters %}
+        <li>
+          <span><strong>{{ labels.get(letter.step_key, letter.step_key) | replace('_', ' ') }}</strong> in <a href="/runs/{{ letter.run_id }}">run #{{ letter.run_id }}</a></span>
+          <form method="post" action="/dead-letters/{{ letter.id }}/replay"><button class="btn small primary">Replay</button></form>
+          <small>{{ letter.reason }}</small>
+        </li>
         {% endfor %}
-      </table>
-    </div>
-    <div class="card">
-      <div class="section-title">Connector layer</div>
-      <div class="pipeline">
-        <div class="node">REST / Webhooks</div>
-        <div class="node">CRM</div>
-        <div class="node">Google Sheets</div>
-        <div class="node">Email</div>
-        <div class="node">AI API</div>
-        <div class="node">Chatbot</div>
-      </div>
-      <p class="sub" style="line-height:1.6;margin-top:14px">Connectors share one interface, so a real HubSpot, Pipedrive, Gmail, Google Sheets, Telegram, Slack or OpenAI adapter can replace the demo adapter without changing workflow logic.</p>
-    </div>
-  </div>
+      </ul>
+      {% else %}
+      <p class="empty">Nothing stuck. Every failed step has been replayed.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>CRM contacts</h2><span>synced by the line</span></div>
+      <ul class="contacts">
+        {% for c in contacts %}
+        <li><span>{{ c.name or c.email }}<small>{{ c.company or 'no company' }} · {{ c.stage }}</small></span><span class="score">{{ c.score }}/100</span></li>
+        {% else %}<li class="muted">No contacts yet.</li>{% endfor %}
+      </ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Audit trail</h2></div>
+      <ul class="events">
+        {% for e in events %}
+        <li><time>{{ e.created_at.strftime('%H:%M') }}</time><span>{{ e.event_type | replace('_', ' ') }}{% if e.entity == 'run' %} #{{ e.entity_id }}{% endif %} · {{ e.detail }}</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </aside>
 </div>
-</body>
-</html>
+{% endblock %}
