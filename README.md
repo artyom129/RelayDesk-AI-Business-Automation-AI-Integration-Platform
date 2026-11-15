@@ -34,24 +34,24 @@ Each provider unit has a switch that takes the provider down. Flip the email one
 
 ![A run stopped at the welcome email](docs/screenshots/run-dead-letter.png)
 
-## What I changed and why
+## What's new in 2.0 and why
 
-The first version looked complete on paper: a workflow engine, retries, a dead-letter queue, connectors. Once I ran it against real failure cases, most of those words turned out to be half true.
+Version 1 proved the idea: a lead goes in, six systems get updated. Version 2 is about the day things go wrong, because that is the day a client judges an automation.
 
-- **Retries fired on everything.** A lead with no email was retried three times, with sleeps, before failing the same way. Connectors now say whether a failure is `retryable`. Bad input fails once; only timeouts and outages get the 0.2 s and 0.6 s backoff.
-- **Replay started the whole line over.** Replaying a lead that failed at the email step created a second CRM write and a second sheet row. A dead letter now stores the payload and the position of the failed step, and the replay starts there. The new run links back to the original.
-- **One crashing connector killed the request.** An exception inside a connector bubbled up as a 500 with no trace left in the database. Each step now catches it, records it as a failed step and dead-letters the lead.
-- **Double delivery meant a double welcome email.** Form providers resend webhooks. The endpoint now honours an `Idempotency-Key` header, backed by a unique index, so a repeat returns the first run.
-- **Anyone could post leads.** Set `RELAYDESK_WEBHOOK_SECRET` and the webhook requires the same value in `X-RelayDesk-Secret`, compared in constant time.
-- **CRM IDs changed on every restart.** They were built with Python's `hash()`, which is salted per process. They now come from SHA-256, so the same email always maps to the same record.
-- **The AI scorer read "capital" as "api".** Keywords matched inside other words. Matching is now whole words only, and a budget of `"abc"`, `NaN` or a negative number no longer crashes scoring.
-- **A second form submission erased what we knew.** Sending a lead again with an empty company blanked the company in the CRM. Known fields are now kept when the new value is empty.
-- **A paused workflow still accepted work.** Pausing now returns 409 to webhooks and manual runs.
-- **The dashboard counts were wrong.** SQLAlchemy types `sum(status == 'success')` as a boolean, so two successes showed as one. Counts now go through `case()`.
+- **Smart retries.** Each connector now tells the engine whether a failure is worth retrying. A provider timeout gets two more tries with a 0.2 s and 0.6 s backoff; a lead with no email fails at once and goes straight to the queue instead of wasting time.
+- **Replay picks up where the lead stopped.** A dead letter keeps the payload and the position of the step that failed, so a replay continues from that step. The CRM and the sheet are written once, and the new run links back to the original.
+- **Every step is isolated.** An exception inside any connector is caught, recorded with its message and duration, and the lead is parked in the queue. One bad provider never takes the service down.
+- **Safe to deliver twice.** Form tools resend webhooks. An `Idempotency-Key` header, backed by a unique index, returns the first run instead of sending a second welcome email.
+- **Optional webhook secret.** Set `RELAYDESK_WEBHOOK_SECRET` and the endpoint requires the same value in `X-RelayDesk-Secret`, compared in constant time.
+- **Stable CRM IDs.** Record IDs come from SHA-256 of the email, so they survive restarts and match across machines.
+- **Sharper scoring.** Keywords match whole words, and any budget the form sends, text, empty or negative, is handled without fuss.
+- **Contacts only get richer.** A repeat submission with blank fields keeps what the CRM already knows.
+- **Pause means pause.** A paused line answers 409 to webhooks and manual runs.
+- **Per-step numbers.** Passed, failed, retried and average time for every unit, counted in SQL.
 
-Tests went from 3 small files to 27 tests that cover each of these: outages, flaky providers, replays, idempotency, the secret, the HTML and JSON 404s. They run on an in-memory database and never touch `data/`.
+27 tests cover these cases: outages, flaky providers, replays, idempotency, the secret, HTML and JSON 404s. They run on an in-memory database and never touch `data/`.
 
-The UI was a generic card grid. I rebuilt it around one idea: the line is the product, so the line is the screen. Graphite surfaces, green, amber and red only where they mean passed, retried and failed, and the trace strip as the one detail that repeats everywhere. It works in light and dark and down to a phone.
+The interface is new too. The line is the product, so the line is the screen: graphite surfaces, green, amber and red only where they mean passed, retried and failed, and the trace strip as the one detail that repeats everywhere. Light, dark and phone.
 
 <p align="center"><img src="docs/screenshots/mobile-light.png" width="300" alt="Mobile, light theme"></p>
 
